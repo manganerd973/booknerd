@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'booknerd-shell-v23';
+const SHELL_CACHE = 'booknerd-shell-v24';
 const OFFLINE_CACHE = 'booknerd-offline-books-v9';
 const SHELL_URLS = ['/', '/translations', '/library', '/calendar', '/manifest.webmanifest', '/booknerd-icon-v4-192.png'];
 
@@ -76,7 +76,19 @@ self.addEventListener('push', (event) => {
     tag: data.topic ? `booknerd-${data.topic}` : data.chapterId ? `booknerd-${data.chapterId}` : 'booknerd-update',
     renotify: true,
   };
-  options.body = [typeof data.title === 'string' && data.title.trim() !== 'BOOKNERD' ? data.title.trim() : '', typeof data.body === 'string' ? data.body.trim() : ''].filter(Boolean).join('\n');
+  const clean = value => typeof value === 'string' ? value.trim() : '';
+  const bookTitle = clean(data.bookTitle);
+  const chapterNumber = Number(data.chapterNumber);
+  if (bookTitle && Number.isInteger(chapterNumber) && chapterNumber > 0) {
+    const chapterTitle = clean(data.chapterTitle);
+    const duplicateTitle = new RegExp(`^(?:глава\\s*)?${chapterNumber}[.\\s]*$`, 'i').test(chapterTitle);
+    options.body = `${bookTitle}\nГлава ${chapterNumber}${chapterTitle && !duplicateTitle ? ` — ${chapterTitle}` : ''}`;
+  } else {
+    // Older senders used the book as title and only the chapter number as body.
+    const title = clean(data.title).replace(/\s+from\s+BOOKNERD$/i, '').trim();
+    const body = clean(data.body);
+    options.body = [title && title.toUpperCase() !== 'BOOKNERD' ? title : '', /^\d+$/.test(body) ? `Глава ${body}` : body].filter(Boolean).join('\n') || 'Новое уведомление BOOKNERD. Откройте сайт, чтобы посмотреть.';
+  }
   event.waitUntil(self.registration.showNotification('BOOKNERD', options));
 });
 self.addEventListener('notificationclick', (event) => {
